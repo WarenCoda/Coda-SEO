@@ -1906,7 +1906,7 @@ def export_report():
             return jsonify({'success': False, 'error': 'No crawl data to report on'}), 404
         links = list(crawler.link_manager.all_links) if crawler.link_manager else []
         base = crawler.base_url or urls[0].get('url', '')
-        content = build_report(urls, links, base, source='LibreCrawl')
+        content = build_report(urls, links, base, source='CODA SEO Crawler')
         domain = (_urlparse(base).netloc or 'crawl').removeprefix('www.')
         filename = f"{domain} Crawl Report {datetime.now().strftime('%Y-%m-%d')}.xlsx"
         return Response(content, mimetype=XLSX_MIMETYPE,

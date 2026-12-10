@@ -25,7 +25,7 @@ LINK_COLUMNS = ["Type", "From", "To", "Anchor Text", "Alt Text", "Status Code",
 LINK_WIDTHS = [11, 60, 60, 30, 20, 11, 16, 13, 40]
 
 HEADER_FONT = Font(bold=True, color="FFFFFF")
-HEADER_FILL = PatternFill("solid", fgColor="305496")
+HEADER_FILL = PatternFill("solid", fgColor="EC474E")
 
 
 # ---------------------------------------------------------------- helpers

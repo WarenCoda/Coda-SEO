@@ -55,7 +55,7 @@ function initVisualization() {
             {
                 selector: 'node:selected',
                 style: {
-                    'border-color': '#8b5cf6',
+                    'border-color': '#EC474E',
                     'border-width': 3,
                     'overlay-opacity': 0
                 }
@@ -75,8 +75,8 @@ function initVisualization() {
             {
                 selector: 'edge:selected',
                 style: {
-                    'line-color': '#8b5cf6',
-                    'target-arrow-color': '#8b5cf6',
+                    'line-color': '#EC474E',
+                    'target-arrow-color': '#EC474E',
                     'width': 3,
                     'opacity': 1
                 }
