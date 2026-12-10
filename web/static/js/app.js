@@ -830,6 +830,7 @@ function updateCrawlButtons() {
         stopBtn.disabled = false;
         clearBtn.disabled = false;
         saveCrawlBtn.disabled = true; // Disable during crawl
+        setReportButton(false);
         loadCrawlBtn.disabled = true; // Disable during crawl
     } else {
         startBtn.innerHTML = `
@@ -845,6 +846,7 @@ function updateCrawlButtons() {
         // Save button: only enabled if crawl is completed and has data
         const hasData = crawlState.stats.crawled > 0;
         saveCrawlBtn.disabled = !hasData || isSavingCrawl;
+        setReportButton(hasData);
 
         // Load button: only enabled if no current crawl data
         loadCrawlBtn.disabled = hasData;
@@ -3343,6 +3345,48 @@ async function readCrawlFile(file) {
         parser.push(value);
     }
     return parser.finish();
+}
+
+// --- My tool: one-click Excel report -------------------------------------
+let isBuildingReport = false;
+
+function setReportButton(enabled) {
+    const btn = document.getElementById('reportBtn');
+    if (btn) btn.disabled = !enabled || isBuildingReport;
+}
+
+async function downloadReport() {
+    const btn = document.getElementById('reportBtn');
+    if (isBuildingReport || (btn && btn.disabled)) return;
+    isBuildingReport = true;
+    if (btn) { btn.disabled = true; btn.textContent = 'Building...'; }
+    try {
+        const response = await fetch('/api/export_report');
+        if (!response.ok) {
+            let message = `HTTP ${response.status}`;
+            try { message = (await response.json()).error || message; } catch (e) {}
+            throw new Error(message);
+        }
+        const disposition = response.headers.get('Content-Disposition') || '';
+        const match = disposition.match(/filename="?([^"]+)"?/);
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = match ? match[1] : 'Crawl Report.xlsx';
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+        showNotification('Report downloaded', 'success');
+    } catch (error) {
+        console.error('Report error:', error);
+        showNotification(`Failed to build report: ${error.message}`, 'error');
+    } finally {
+        isBuildingReport = false;
+        if (btn) btn.textContent = 'Excel Report';
+        setReportButton(crawlState.stats.crawled > 0);
+    }
 }
 
 async function saveCrawl() {

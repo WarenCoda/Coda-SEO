@@ -1892,6 +1892,31 @@ def export_stream():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+@app.route('/api/export_report')
+@login_required
+def export_report():
+    """Screaming Frog-style Excel report (Summary, 404s, broken links, H1/meta, alt text)."""
+    from flask import Response
+    from urllib.parse import urlparse as _urlparse
+    from src.core.excel_report import build_report
+    try:
+        crawler = get_or_create_crawler()
+        urls = list(crawler.crawl_results or [])
+        if not urls:
+            return jsonify({'success': False, 'error': 'No crawl data to report on'}), 404
+        links = list(crawler.link_manager.all_links) if crawler.link_manager else []
+        base = crawler.base_url or urls[0].get('url', '')
+        content = build_report(urls, links, base, source='LibreCrawl')
+        domain = (_urlparse(base).netloc or 'crawl').removeprefix('www.')
+        filename = f"{domain} Crawl Report {datetime.now().strftime('%Y-%m-%d')}.xlsx"
+        return Response(content, mimetype=XLSX_MIMETYPE,
+                        headers={'Content-Disposition': f'attachment; filename="{filename}"'})
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 def _format_csv_value(value, field):
     """Format a value for CSV export (same logic as generate_csv_export)"""
     if field == 'analytics' and isinstance(value, dict):
