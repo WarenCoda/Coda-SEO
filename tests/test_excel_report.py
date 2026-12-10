@@ -95,6 +95,49 @@ def test_orphan_label_when_crawl_complete():
     assert meta[0][0] == B + "/lost" and meta[0][4] == "Not linked (orphan)"
 
 
+def test_action_plan_groups_menu_links_into_one_fix():
+    shop = "https://shop.test"
+    urls = [page(shop + p) for p in ("/", "/collections/a", "/products/b", "/products/c")]
+    urls.append(page(shop + "/pages/old-sale", status=404))
+    urls.append(page(shop + "/pages/test", meta=""))
+    links = [link(shop + "/", shop + p) for p in ("/collections/a", "/products/b", "/products/c")]
+    for src in ("/", "/collections/a", "/products/b"):
+        links.append(link(shop + src, shop + "/pages/old-sale", placement="navigation"))
+    links.append(link(shop + "/products/c", shop + "/gone", placement="body"))
+    urls.append(page(shop + "/gone", status=404))
+    wb = load_workbook(BytesIO(build_report(urls, links, shop)))
+    assert wb.sheetnames[0] == "Action Plan"
+    head, plan = sheet(wb, "Action Plan")
+    rows = {r[2]: dict(zip(head, r)) for r in plan}
+    menu = rows[shop + "/pages/old-sale"]
+    assert menu["Priority"] == "High" and menu["Pages Affected"] == 3
+    assert "Main menu" in menu["Where"] and "Online Store → Navigation" in menu["What to do"]
+    body = rows[shop + "/gone"]
+    assert body["Pages Affected"] == 1 and "Page content" in body["Where"]
+    # sitewide menu fix is listed before the single-page one
+    order = [r[2] for r in plan]
+    assert order.index(shop + "/pages/old-sale") < order.index(shop + "/gone")
+    assert any(r[1] == "Old, test or campaign pages" for r in plan)
+    # detail tab: plain status + what to do
+    head, broken = sheet(wb, "Pages with broken links")
+    r = dict(zip(head, broken[0]))
+    assert r["Status"].startswith("Not found") and r["What to do"]
+    head, summary = sheet(wb, "Summary")
+    assert "How To Fix" in head
+
+
+def test_disposable_reason_is_narrow():
+    from src.core.report_advice import disposable_reason as d
+    assert d("https://x.test/pages/test")
+    assert d("https://x.test/pages/aw22-competition")
+    assert d("https://x.test/pages/black-friday")
+    assert d("https://x.test/pages/brakeburn-spring-summer-2024-lookbook")
+    assert not d("https://x.test/products/test-kit")
+    assert not d("https://x.test/blogs/news/2023-industry-report")
+    assert not d("https://x.test/pages/request-a-demo")
+    assert not d("https://x.test/")
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
