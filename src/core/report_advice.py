@@ -105,7 +105,7 @@ BOT_BLOCK = {401, 403, 405, 429, 999}
 # Matched against the LAST part of the URL path only, and kept deliberately
 # narrow: a wrong "hide this page?" hint is worse than a missing one.
 _DISPOSABLE = [
-    (r"^(test|testing|test-page|preview|draft|temp|tmp|new-page|page)(-\d+)?$|-copy(-\d+)?$|^copy-of-",
+    (r"^(test|testing|test-page|preview|draft|temp|tmp|new-page)(-\d+)?$|-copy(-\d+)?$|^copy-of-",
      "looks like a test/draft page"),
     (r"^(coming-soon|under-construction|placeholder)$", "looks like a placeholder page"),
     (r"competition|giveaway|sweepstake", "looks like a competition (ended?)"),
@@ -115,6 +115,40 @@ _DISPOSABLE = [
     (r"lookbook|look-book", "looks like a seasonal lookbook (old?)"),
     (r"^(search-results|store-login|bundle-page)$", "looks like an internal/utility page"),
 ]
+
+
+def archive_kind(url):
+    """'tag archive', 'category archive' ... for CMS listing pages, else ''."""
+    path = urlparse(url or "").path.lower().strip("/")
+    parts = path.split("/") if path else []
+    if not parts:
+        return ""
+    first = parts[0]
+    if first in ("tag", "tags") or "tagged" in parts:
+        return "tag archives"
+    if first in ("category", "categories"):
+        return "category archives"
+    if first == "author":
+        return "author archives"
+    if re.fullmatch(r"[a-z]+(_[a-z]+)+", first):   # WordPress custom taxonomies: product_types, webinar_types
+        return "taxonomy archives"
+    if len(parts) >= 2 and parts[-2] == "page" and parts[-1].isdigit():
+        return "paginated listing pages"
+    return ""
+
+
+def archive_action(platform):
+    if platform == WORDPRESS:
+        return ("Don't write these one by one. Tag and taxonomy archives usually shouldn't be in Google at "
+                "all: Yoast → Settings → Categories & tags (or Rank Math → Titles & Meta → Tags / "
+                "custom taxonomies) → turn 'Show in search results' off. For category archives you want "
+                "found, set a meta description template there, or add a description to each category.")
+    if platform == SHOPIFY:
+        return ("Collection and blog-tag listing pages: give important collections a meta description "
+                "(Shopify admin → Products → Collections → open it → Search engine listing). Tag-filtered "
+                "pages (/tagged/) usually shouldn't be indexed - most Shopify themes already noindex them.")
+    return ("These are automatic listing pages. Set a meta description template in your CMS/SEO plugin, "
+            "or noindex the ones that don't need to be found in Google (tag and author archives usually).")
 
 
 def disposable_reason(url):
@@ -165,6 +199,9 @@ def language_section_action(platform, seg):
 
 def page_action(platform, issue, url):
     """What to do about one page in the H1 / Meta Missing tabs."""
+    kind = archive_kind(url)
+    if kind:
+        return f"Automatic listing page ({kind[:-1]}). " + archive_action(platform)
     reason = disposable_reason(url)
     if reason:
         return (f"Check first: {reason}. If it's no longer needed, hide/unpublish it instead of "

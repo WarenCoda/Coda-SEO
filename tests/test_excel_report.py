@@ -138,6 +138,36 @@ def test_disposable_reason_is_narrow():
     assert not d("https://x.test/")
 
 
+def test_archives_alt_counts_and_linkedin():
+    from src.core.report_advice import archive_kind as k
+    assert k("https://x.test/tag/air/") == "tag archives"
+    assert k("https://x.test/product_types/counters/") == "taxonomy archives"
+    assert k("https://x.test/category/air/page/3/") == "category archives"
+    assert k("https://x.test/blog/page/2/") == "paginated listing pages"
+    assert not k("https://x.test/particle-counter-rental/")
+    assert not k("https://x.test/")
+
+    wp = "https://wp.test"
+    urls = [page(wp + "/", images=[{"src": wp + "/wp-content/uploads/a.png", "alt": "", "has_alt": True}]),
+            page(wp + "/tag/air/", meta=""), page(wp + "/tag/gas/", meta=""), page(wp + "/about/", meta="")]
+    urls += [page(wp + f"/wp-content/uploads/{i}.png") for i in range(3)]
+    li = link(wp + "/", "https://www.linkedin.com/company/1", internal=False)
+    li["target_status"] = 999
+    wb = load_workbook(BytesIO(build_report(urls, [li], wp)))
+    _, plan = sheet(wb, "Action Plan")
+    by = {r[1]: r for r in plan}
+    arch = by["Archive/listing pages without meta or H1"]
+    assert arch[4] == 2 and "Yoast" in arch[5]
+    assert by["Missing meta description"][4] == 1          # only /about/
+    assert "Images with empty alt text" in by
+    summary = {r[0]: r for r in sheet(wb, "Summary")[1] if r and r[0]}
+    assert summary["Missing Alt Text"][3] == 1                # empty alt counts, like Screaming Frog
+    _, errs = sheet(wb, "Server Errors")
+    assert errs == []                                         # 999 isn't a server error
+    _, ext = sheet(wb, "404s")
+    assert ext[0][5] == 999 and "no action" in ext[0][9]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

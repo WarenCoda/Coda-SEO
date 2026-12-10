@@ -144,6 +144,9 @@ def classify_fetch_error(exc_or_msg):
 
 from src.core.rate_limiter import RateLimiter
 from src.core.throttle import Throttle, retry_delay, RATE_LIMITED
+
+# What a browser sends when it loads an <img>
+IMAGE_ACCEPT = 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8'
 from src.core.seo_extractor import SEOExtractor
 from src.core.link_manager import LinkManager
 from src.core.js_renderer import JavaScriptRenderer
@@ -1955,12 +1958,17 @@ class WebCrawler:
             content_type = ''
             size = 0
             try:
-                resp = self._request('HEAD', url, timeout=5, allow_redirects=True)
+                # Ask for images the way a browser does: image CDNs (ShortPixel,
+                # Cloudflare Polish...) only serve their optimised copy when the
+                # request accepts images, and redirect "*/*" to the origin file,
+                # which may no longer exist - a 404 no visitor would ever see.
+                extra = {'headers': {'Accept': IMAGE_ACCEPT}} if link.get('placement') == 'image' else {}
+                resp = self._request('HEAD', url, timeout=5, allow_redirects=True, **extra)
                 # Plenty of servers refuse HEAD but serve GET; confirm with a
                 # streamed GET whose body is never read
-                if resp.status_code in (403, 405, 501):
+                if resp.status_code in (403, 404, 405, 501) and (extra or resp.status_code != 404):
                     resp.close()
-                    resp = self._request('GET', url, timeout=5, allow_redirects=True, stream=True)
+                    resp = self._request('GET', url, timeout=5, allow_redirects=True, stream=True, **extra)
                     resp.close()
                 link['target_status'] = resp.status_code
                 content_type = resp.headers.get('content-type', '').split(';')[0]

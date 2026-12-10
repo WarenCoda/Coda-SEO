@@ -229,6 +229,13 @@ def build_action_plan(platform, groups, errs, no_h1, no_meta, ok_pages, alt_miss
                      "instead of writing headings and descriptions for them.",
                      "Meta Missing / H1 Missing"))
     skip = set(disposable)
+    archives = sorted({r[0] for r in no_meta + no_h1 if advice.archive_kind(r[0]) and r[0] not in skip})
+    if archives:
+        kinds = Counter(advice.archive_kind(u) for u in archives)
+        what = ", ".join(f"{n} {k}" for k, n in kinds.most_common())
+        plan.append(("Medium", "Archive/listing pages without meta or H1", what, "", len(archives),
+                     advice.archive_action(platform), "Meta Missing / H1 Missing"))
+        skip |= set(archives)
 
     n_h1 = len([r for r in no_h1 if r[0] not in skip])
     if n_h1:
@@ -240,10 +247,13 @@ def build_action_plan(platform, groups, errs, no_h1, no_meta, ok_pages, alt_miss
                      "description for Google to show", "", n_meta, advice.how_to_fix(platform, "Meta Missing"),
                      "Meta Missing"))
     if alt_missing_imgs:
-        plan.append(("Low", "Images without alt text", f"{n_of(len(alt_missing_imgs), 'image')} with no alt text",
-                     "", None, advice.how_to_fix(platform, "Missing Alt Text") +
-                     f" ({len(alt_empty_imgs)} more have empty alt=\"\" - only fix those if they "
-                     "show something meaningful.)", "Missing Alt Text"))
+        plan.append(("Low", "Images without alt text", f"{n_of(len(alt_missing_imgs), 'image')} with no alt attribute",
+                     "", None, advice.how_to_fix(platform, "Missing Alt Text"), "Missing Alt Text"))
+    if alt_empty_imgs:
+        plan.append(("Low", "Images with empty alt text", f"{n_of(len(alt_empty_imgs), 'image')} with alt=\"\"",
+                     "", None, "Fine for decorative images (icons, backgrounds, dividers). Go through the "
+                     "tab and add alt text to any that show a product, person, chart or text: "
+                     f"{advice.where(platform, 'alt')}.", "Missing Alt Text"))
     if crawl_complete and not_linked:
         plan.append(("Low", "Pages not linked from anywhere", f"{n_of(len(not_linked), 'page')} only in "
                      "the sitemap", "", len(not_linked),
@@ -317,7 +327,7 @@ def build_report(urls, links, base_url="", crawl_date=None, source=""):
             rec = limited.setdefault(tgt, [link_internal(l), 0, l.get("source_url", "")])
             rec[1] += 1
             continue
-        if not isinstance(code, int) or not 400 <= code < 500:
+        if not isinstance(code, int) or not (400 <= code < 500 or code == 999):
             continue
         tgt = l.get("target_url", "")
         placement = l.get("placement") or ""
@@ -414,7 +424,7 @@ def build_report(urls, links, base_url="", crawl_date=None, source=""):
     errs = []
     for u in urls:
         code = u.get("status_code")
-        if code == 0 or (isinstance(code, int) and code >= 500):
+        if code == 0 or (isinstance(code, int) and code >= 500 and code != 999):
             errs.append((u["url"], code, advice.plain_status(code, status_text(code)),
                          "Internal" if u.get("is_internal") else "External",
                          u.get("content_type") or "", inlink_count[u["url"]],
@@ -459,10 +469,12 @@ def build_report(urls, links, base_url="", crawl_date=None, source=""):
          "HTML pages (status 200) with no H1 heading.", ""),
         ("Meta Missing", "issue", "Low", len(no_meta), pct(len(no_meta)),
          "HTML pages (status 200) with no meta description.", ""),
-        ("Missing Alt Text", "issue", "Low", len(alt_missing_imgs), pct(len(alt_missing_imgs)),
-         "Images with no alt attribute. Count = unique images; the tab lists every page they appear on.",
-         f"{len(alt_rows)} page/image rows. Also listed: {len(alt_empty_imgs)} images with "
-         'empty alt="" (fine if decorative).'),
+        ("Missing Alt Text", "issue", "Low", len(alt_missing_imgs | alt_empty_imgs),
+         pct(len(alt_missing_imgs | alt_empty_imgs)),
+         "Images with no alt text (no alt attribute, or alt=\"\"). Count = unique images, "
+         "counted the same way as Screaming Frog; the tab lists every page they appear on.",
+         f"{len(alt_missing_imgs)} with no alt attribute (fix these), {len(alt_empty_imgs)} with "
+         f'empty alt="" (fine if decorative). {len(alt_rows)} page/image rows.'),
         ("Server Errors", "issue", "High", n5xx, pct(n5xx),
          "URLs that returned 5xx. Many 503s at once usually means the server or firewall "
          "throttled the crawler - re-crawl more slowly before treating them as real.",
