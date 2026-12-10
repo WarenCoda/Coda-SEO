@@ -2,13 +2,16 @@
 Screaming Frog-style Excel crawl report.
 
 Tabs: Summary | 404s | Pages with broken links | H1 Missing | Meta Missing |
-      Missing Alt Text | Server Errors
+      Missing Alt Text | Server Errors | Rate Limited (429)
 
-  404s                    links to EXTERNAL URLs that returned 4xx
-  Pages with broken links links to INTERNAL URLs that returned 4xx
-  H1 / Meta Missing       internal HTML pages that returned 200 only
-  Missing Alt Text        <img> with no alt attribute (first) or alt="" (after)
+  404s                    links to EXTERNAL URLs that returned 4xx (not 429)
+  Pages with broken links links to INTERNAL URLs that returned 4xx (not 429)
+  H1 / Meta Missing       internal HTML pages that returned 200 only;
+                          Crawl Depth = clicks from the start URL
+  Missing Alt Text        <img> with no alt attribute (first) or alt="" (after),
+                          data: URIs skipped
   Server Errors           5xx / no-response URLs with inlink counts
+  Rate Limited (429)      URLs the site throttled: unchecked, not broken
 """
 import datetime as dt
 from collections import Counter
@@ -23,6 +26,8 @@ from openpyxl.styles import Alignment, Font, PatternFill
 LINK_COLUMNS = ["Type", "From", "To", "Anchor Text", "Alt Text", "Status Code",
                 "Status", "Link Position", "Redirect Chain"]
 LINK_WIDTHS = [11, 60, 60, 30, 20, 11, 16, 13, 40]
+
+RATE_LIMITED = 429
 
 HEADER_FONT = Font(bold=True, color="FFFFFF")
 HEADER_FILL = PatternFill("solid", fgColor="EC474E")
@@ -50,6 +55,11 @@ def is_html(u):
 
 def is_internal_page(u):
     return bool(u.get("is_internal")) and not u.get("link_check_only")
+
+
+def clean(text):
+    """Collapse line breaks and runs of spaces (some themes put newlines in titles)."""
+    return " ".join((text or "").split())
 
 
 def redirect_chain(u):
@@ -106,10 +116,18 @@ def build_report(urls, links, base_url="", crawl_date=None, source=""):
             return bool(link["is_internal"])
         return host(link.get("target_url")) == site
 
-    # ---- broken links (4xx), split internal / external, de-duplicated
+    # ---- broken links (4xx), split internal / external, de-duplicated.
+    # 429 Too Many Requests means the site throttled the crawler: the target
+    # was never checked, so it goes in its own "rate limited" list instead.
     ext_rows, int_rows = {}, {}
+    limited = {}  # target url -> [internal?, inlink count, example source]
     for l in links:
         code = target_status(l)
+        if code == RATE_LIMITED:
+            tgt = l.get("target_url", "")
+            rec = limited.setdefault(tgt, [link_internal(l), 0, l.get("source_url", "")])
+            rec[1] += 1
+            continue
         if not isinstance(code, int) or not 400 <= code < 500:
             continue
         tgt = l.get("target_url", "")
@@ -130,9 +148,37 @@ def build_report(urls, links, base_url="", crawl_date=None, source=""):
     ok_pages = [u for u in pages if u.get("status_code") == 200]
     unchecked = [u for u in pages if u.get("status_code") != 200]
 
+    # ---- click depth: fewest link clicks from the start URL (what Screaming
+    # Frog calls Crawl Depth). The crawler's own depth is 0 for every URL it
+    # took from the sitemap, so it is recomputed here from the hyperlinks.
+    def key(u):
+        return (u or "").split("#")[0].rstrip("/")
+    graph = {}
+    for l in links:
+        if l.get("placement") != "image" and link_internal(l):
+            graph.setdefault(key(l.get("source_url")), set()).add(key(l.get("target_url")))
+    click_depth = {key(base): 0}
+    frontier = [key(base)]
+    while frontier:
+        nxt = []
+        for src in frontier:
+            for tgt in graph.get(src, ()):
+                if tgt not in click_depth:
+                    click_depth[tgt] = click_depth[src] + 1
+                    nxt.append(tgt)
+        frontier = nxt
+    # If some internal pages were never fetched (429s, errors), their outgoing
+    # links are unknown, so "no link found" doesn't prove a page is an orphan.
+    crawl_complete = not unchecked
+    NOT_LINKED = "Not linked (orphan)" if crawl_complete else "Not reached (crawl incomplete)"
+
+    def depth_of(u):
+        return click_depth.get(key(u["url"]), NOT_LINKED)
+    not_linked = [u for u in ok_pages if depth_of(u) == NOT_LINKED]
+
     def page_row(u):
-        return (u["url"], u.get("title") or "", u.get("indexability") or "",
-                u.get("indexability_status") or "", u.get("depth"))
+        return (u["url"], clean(u.get("title")), u.get("indexability") or "",
+                u.get("indexability_status") or "", depth_of(u))
     page_cols = ["URL", "Title", "Indexability", "Indexability Status", "Crawl Depth"]
     page_w = [80, 50, 14, 22, 11]
     no_h1 = sorted((page_row(u) for u in ok_pages if not (u.get("h1") or "").strip()))
@@ -143,7 +189,9 @@ def build_report(urls, links, base_url="", crawl_date=None, source=""):
     for u in ok_pages:
         for img in u.get("images") or []:
             src = img.get("src") or ""
-            if not src:
+            # data: URIs are inline placeholders / tracking pixels, not real
+            # images (Screaming Frog skips them too)
+            if not src or src.startswith("data:"):
                 continue
             if not img.get("has_alt"):
                 issue = "No alt attribute"
@@ -186,6 +234,12 @@ def build_report(urls, links, base_url="", crawl_date=None, source=""):
             c[code] += 1
         return ", ".join(f"{n} x {k}" for k, n in sorted(c.items()))
 
+    lim_rows = sorted(
+        ((u, RATE_LIMITED, status_text(RATE_LIMITED), "Internal" if rec[0] else "External",
+          rec[1], rec[2]) for u, rec in limited.items()),
+        key=lambda r: (r[3] != "Internal", -r[4], r[0]))
+    lim_internal = [r for r in lim_rows if r[3] == "Internal"]
+
     ext_targets = {r[2] for r in ext}
     int_targets = {r[2] for r in internal}
     int_sources = {r[1] for r in internal}
@@ -194,7 +248,7 @@ def build_report(urls, links, base_url="", crawl_date=None, source=""):
 
     summary_rows = [
         ("404s", "issue", "Low", len(ext_targets), pct(len(ext_targets)),
-         "External links that return a 4xx error. 403/429 often mean the other site blocks "
+         "External links that return a 4xx error. 403 often means the other site blocks "
          "crawlers rather than the page being missing - check before fixing.",
          f"Unique broken URLs: {breakdown(ext)}. {len(ext)} link rows."),
         ("Pages Broken links", "issue", "High", len(int_targets), pct(len(int_targets)),
@@ -214,6 +268,13 @@ def build_report(urls, links, base_url="", crawl_date=None, source=""):
          "throttled the crawler - re-crawl more slowly before treating them as real.",
          f"{status_counts.get(0, 0)} URLs gave no response; "
          f"{status_counts.get(999, 0)} returned 999 (LinkedIn bot blocking)."),
+        ("Not Checked (Rate Limited)", "warning", "High" if lim_internal else "Low",
+         len(limited), pct(len(limited)),
+         "URLs the site answered with 429 Too Many Requests: it throttled the crawler, so "
+         "these were NOT checked and are not counted as broken. Re-crawl with Concurrent "
+         "Requests = 1 and a Crawl Delay of 2+ seconds to check them.",
+         f"{len(lim_internal)} internal, {len(limited) - len(lim_internal)} external. "
+         "While many internal URLs are rate limited, the other tabs are incomplete."),
     ]
 
     wb = Workbook(write_only=True)
@@ -247,6 +308,12 @@ def build_report(urls, links, base_url="", crawl_date=None, source=""):
         ("Internal HTML pages", len(pages)),
         ("  of which 200 OK (checked for H1/meta/alt)", len(ok_pages)),
         ("  of which not 200 (not checked)", len(unchecked)),
+        ("  200 OK pages not reached by any link", len(not_linked)),
+        ("Crawl Depth", "Clicks from the start URL. " + (
+            "'Not linked (orphan)' = no page on the site links to it (found via the sitemap only)."
+            if crawl_complete else
+            "'Not reached (crawl incomplete)' = no crawled page links to it, but some pages "
+            "were not crawled, so it may still be linked from one of those.")),
         ("Status codes", ", ".join(f"{k}: {n}" for k, n in sorted(status_counts.items(),
                                                               key=lambda x: (x[0] is None, x[0] or 0)))),
         ("Report generated", dt.datetime.now().strftime("%Y-%m-%d %H:%M")),
@@ -267,6 +334,10 @@ def build_report(urls, links, base_url="", crawl_date=None, source=""):
               ["URL", "Status Code", "Status", "Internal/External", "Content Type",
                "Inlinks", "Example Linking Page", "Error"],
               errs, [70, 11, 22, 16, 16, 9, 60, 30])
+    add_sheet(wb, "Rate Limited (429)",
+              ["URL", "Status Code", "Status", "Internal/External", "Inlinks",
+               "Example Linking Page"],
+              lim_rows, [70, 11, 18, 16, 9, 70])
 
     buffer = BytesIO()
     wb.save(buffer)
