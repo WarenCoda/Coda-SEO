@@ -962,7 +962,7 @@ function showNotification(message, type = 'info') {
             notification.style.background = 'linear-gradient(135deg, #f59e0b, #d97706)';
             break;
         default:
-            notification.style.background = 'linear-gradient(135deg, #EC474E, #EC474E)';
+            notification.style.background = 'linear-gradient(135deg, #00FFFF, #00FFFF)';
     }
 
     // Add to page

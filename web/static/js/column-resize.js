@@ -44,7 +44,7 @@ class ColumnResizer {
 
             // Add hover indicator
             grip.addEventListener('mouseenter', () => {
-                grip.style.background = 'rgba(236, 71, 78, 0.2)';
+                grip.style.background = 'rgba(0, 255, 255, 0.2)';
             });
 
             grip.addEventListener('mouseleave', () => {
@@ -73,7 +73,7 @@ class ColumnResizer {
         this.startX = e.pageX;
         this.startWidth = th.offsetWidth;
 
-        grip.style.background = 'rgba(236, 71, 78, 0.5)';
+        grip.style.background = 'rgba(0, 255, 255, 0.5)';
         document.body.style.cursor = 'col-resize';
         document.body.style.userSelect = 'none';
     }

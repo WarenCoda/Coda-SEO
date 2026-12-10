@@ -55,7 +55,7 @@ function initVisualization() {
             {
                 selector: 'node:selected',
                 style: {
-                    'border-color': '#EC474E',
+                    'border-color': '#00FFFF',
                     'border-width': 3,
                     'overlay-opacity': 0
                 }
@@ -75,8 +75,8 @@ function initVisualization() {
             {
                 selector: 'edge:selected',
                 style: {
-                    'line-color': '#EC474E',
-                    'target-arrow-color': '#EC474E',
+                    'line-color': '#00FFFF',
+                    'target-arrow-color': '#00FFFF',
                     'width': 3,
                     'opacity': 1
                 }
@@ -361,7 +361,7 @@ function exportVisualizationImage() {
 
     const png = cy.png({
         output: 'blob',
-        bg: '#1a1d29',
+        bg: '#051C2C',
         full: true,
         scale: 2
     });

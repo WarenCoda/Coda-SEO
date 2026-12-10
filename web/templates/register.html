@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Register - CODA SEO Crawler</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Space+Grotesk:wght@300;400;500;700&display=swap" rel="stylesheet">
     <style>
         * {
             margin: 0;
@@ -13,8 +13,8 @@
         }
 
         body {
-            font-family: 'Inter', sans-serif;
-            background: linear-gradient(135deg, #EC474E 0%, #C9363D 100%);
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #00FFFF 0%, #008C91 100%);
             min-height: 100vh;
             display: flex;
             align-items: center;
@@ -39,7 +39,7 @@
         .logo h1 {
             font-size: 32px;
             font-weight: 700;
-            color: #EC474E;
+            color: #00FFFF;
             margin-bottom: 8px;
         }
 
@@ -68,7 +68,7 @@
             border: 2px solid #e5e7eb;
             border-radius: 8px;
             font-size: 14px;
-            font-family: 'Inter', sans-serif;
+            font-family: 'Poppins', sans-serif;
             transition: all 0.2s;
         }
 
@@ -76,8 +76,8 @@
         input[type="email"]:focus,
         input[type="password"]:focus {
             outline: none;
-            border-color: #EC474E;
-            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+            border-color: #00FFFF;
+            box-shadow: 0 0 0 3px rgba(0, 255, 255, 0.1);
         }
 
         .input-hint {
@@ -89,7 +89,7 @@
         .btn {
             width: 100%;
             padding: 14px;
-            background: linear-gradient(135deg, #EC474E 0%, #C9363D 100%);
+            background: linear-gradient(135deg, #00FFFF 0%, #008C91 100%);
             color: white;
             border: none;
             border-radius: 8px;
@@ -97,12 +97,12 @@
             font-weight: 600;
             cursor: pointer;
             transition: transform 0.2s, box-shadow 0.2s;
-            font-family: 'Inter', sans-serif;
+            font-family: 'Poppins', sans-serif;
         }
 
         .btn:hover {
             transform: translateY(-2px);
-            box-shadow: 0 8px 16px rgba(102, 126, 234, 0.3);
+            box-shadow: 0 8px 16px rgba(0, 255, 255, 0.3);
         }
 
         .btn:active {
@@ -123,7 +123,7 @@
         }
 
         .login-link a {
-            color: #EC474E;
+            color: #00FFFF;
             text-decoration: none;
             font-weight: 600;
         }
@@ -162,11 +162,24 @@
             display: block;
         }
     </style>
+<style id="coda-theme">
+    body { background: #051C2C; font-family: 'Poppins', sans-serif; }
+    .login-container, .register-container, .container { border-radius: 4px; border-top: 4px solid #EC474E; }
+    .logo .coda-logo { height: 40px; width: auto; display: block; margin: 0 auto 14px; }
+    .logo h1, h1 { font-family: 'Space Grotesk', sans-serif; font-weight: 400; text-transform: uppercase; color: #051C2C; }
+    .btn, .button { background: #00FFFF; color: #051C2C; border-radius: 2px; font-weight: 500; font-family: 'Poppins', sans-serif; }
+    .btn:hover, .button:hover { background: #01E7E7; box-shadow: 0 8px 16px rgba(0, 255, 255, 0.25); }
+    .btn-guest { background: transparent; color: #051C2C; border: 1px solid #051C2C; }
+    .btn-guest:hover { background: rgba(5, 28, 44, 0.06); box-shadow: none; }
+    a, .register-link a, .login-link a { color: #008C91; }
+    input[type="text"]:focus, input[type="password"]:focus, input[type="email"]:focus { border-color: #008C91; box-shadow: 0 0 0 3px rgba(0, 140, 145, 0.15); }
+</style>
 </head>
 <body>
     <div class="register-container">
         <div class="logo">
-            <h1>CODA SEO Crawler</h1>
+            <img class="coda-logo" src="https://marketingforindustry.com/wp-content/uploads/2025/04/Clip-path-group.svg" alt="Coda">
+            <h1>SEO Crawler</h1>
             <p>Create your account</p>
         </div>
 

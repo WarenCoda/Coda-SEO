@@ -113,8 +113,11 @@ def build_report(urls, links, base_url="", crawl_date=None, source=""):
         if not isinstance(code, int) or not 400 <= code < 500:
             continue
         tgt = l.get("target_url", "")
-        row = ("Hyperlink", l.get("source_url", ""), tgt, l.get("anchor_text") or "",
-               l.get("anchor_alt") or "", code, status_text(code),
+        is_img = l.get("placement") == "image"
+        row = ("Image" if is_img else "Hyperlink", l.get("source_url", ""), tgt,
+               "" if is_img else (l.get("anchor_text") or ""),
+               (l.get("anchor_text") or "") if is_img else (l.get("anchor_alt") or ""),
+               code, status_text(code),
                (l.get("placement") or "").title(),
                redirect_chain(by_url.get(tgt, {})))
         (int_rows if link_internal(l) else ext_rows)[row[:5] + (row[7],)] = row
