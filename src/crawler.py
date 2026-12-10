@@ -143,6 +143,7 @@ def classify_fetch_error(exc_or_msg):
     return 'connection_error'
 
 from src.core.rate_limiter import RateLimiter
+from src.core.throttle import Throttle, retry_delay, RATE_LIMITED
 from src.core.seo_extractor import SEOExtractor
 from src.core.link_manager import LinkManager
 from src.core.js_renderer import JavaScriptRenderer
@@ -187,6 +188,7 @@ class WebCrawler:
 
         # Component instances (initialized on demand)
         self.rate_limiter = None
+        self.throttle = Throttle()
         self.link_manager = None
         self.js_renderer = None
         self.warc_archiver = None
@@ -518,6 +520,7 @@ class WebCrawler:
             requests_per_second = 100.0
 
         self.rate_limiter = RateLimiter(requests_per_second)
+        self.throttle = Throttle()  # fresh brake per crawl
         self.link_manager = LinkManager(self.base_domain, event_log=self.event_log,
                                         retain=not self.headless)
         self.sitemap_parser = SitemapParser(self.session, self.base_domain, self.config['timeout'])
@@ -1256,6 +1259,49 @@ class WebCrawler:
             return False
         return content_is_internal or self.config['crawl_external']
 
+    # Retries for one request the site answers with 429 Too Many Requests
+    MAX_429_RETRIES_INTERNAL = 5   # waits up to ~2, 4, 8, 16, 32 s
+    MAX_429_RETRIES_EXTERNAL = 2   # other sites: try a little, don't stall the crawl
+
+    def _request(self, method, url, **kwargs):
+        """session.request() that waits and retries when the server sends 429.
+
+        Requests to the crawled site also go through the crawl-wide throttle,
+        which slows every worker down after a 429 and eases off as responses
+        succeed again. The last response is returned, so a URL that is still
+        429 after the retries is reported as 429 (rate limited, not broken).
+        """
+        internal = bool(self.link_manager and self.link_manager.is_internal(url))
+        retries = self.MAX_429_RETRIES_INTERNAL if internal else self.MAX_429_RETRIES_EXTERNAL
+        attempt = 0
+        while True:
+            if internal:
+                self.throttle.wait()
+            response = self.session.request(method, url, **kwargs)
+            if response.status_code != RATE_LIMITED:
+                if internal:
+                    self.throttle.ok()
+                return response
+            if attempt >= retries or not self.is_running:
+                return response
+            wait = retry_delay(attempt, response.headers.get('Retry-After'))
+            if internal:
+                gap = self.throttle.throttled()
+                print(f"429 Too Many Requests for {url}: retrying in {wait:.0f}s "
+                      f"(crawl slowed to 1 request per {gap:.1f}s)")
+            response.close()
+            self._sleep_while_running(wait)
+            attempt += 1
+
+    def _sleep_while_running(self, seconds):
+        """Sleep, but wake early if the crawl is stopped."""
+        end = time.monotonic() + seconds
+        while self.is_running:
+            left = end - time.monotonic()
+            if left <= 0:
+                return
+            time.sleep(min(0.5, left))
+
     def _crawl_url_with_requests(self, url, depth):
         """Crawl a single URL using traditional HTTP requests"""
         blocked = self._robots_blocked_result(url, depth)
@@ -1275,8 +1321,8 @@ class WebCrawler:
             # Check file size if configured
             if self.config.get('max_file_size', 0) > 0:
                 try:
-                    head_response = self.session.head(
-                        url,
+                    head_response = self._request(
+                        'HEAD', url,
                         timeout=self.config['timeout'],
                         allow_redirects=self.config['follow_redirects']
                     )
@@ -1294,8 +1340,8 @@ class WebCrawler:
             response = None
             for attempt in range(retries + 1):
                 try:
-                    response = self.session.get(
-                        url,
+                    response = self._request(
+                        'GET', url,
                         timeout=self.config['timeout'],
                         allow_redirects=self.config['follow_redirects']
                     )
@@ -1909,12 +1955,12 @@ class WebCrawler:
             content_type = ''
             size = 0
             try:
-                resp = self.session.head(url, timeout=5, allow_redirects=True)
+                resp = self._request('HEAD', url, timeout=5, allow_redirects=True)
                 # Plenty of servers refuse HEAD but serve GET; confirm with a
                 # streamed GET whose body is never read
                 if resp.status_code in (403, 405, 501):
                     resp.close()
-                    resp = self.session.get(url, timeout=5, allow_redirects=True, stream=True)
+                    resp = self._request('GET', url, timeout=5, allow_redirects=True, stream=True)
                     resp.close()
                 link['target_status'] = resp.status_code
                 content_type = resp.headers.get('content-type', '').split(';')[0]
