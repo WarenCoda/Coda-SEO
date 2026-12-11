@@ -1960,16 +1960,80 @@ def _xlsx_cell(value):
     return text[:_XLSX_CELL_LIMIT]
 
 
+# Readable column names for the exports; anything not listed is title-cased
+_XLSX_HEADER_NAMES = {
+    'url': 'URL', 'status_code': 'Status Code', 'content_type': 'Content Type',
+    'meta_description': 'Meta Description', 'h1': 'H1', 'h2': 'H2', 'h3': 'H3',
+    'og_tags': 'OG Tags', 'json_ld': 'JSON-LD', 'response_time': 'Response Time (ms)',
+    'source_url': 'From (Source URL)', 'target_url': 'To (Target URL)',
+    'anchor_text': 'Anchor Text', 'is_internal': 'Internal?', 'target_domain': 'Target Domain',
+    'target_status': 'Target Status', 'placement': 'Link Position',
+    'type': 'Severity', 'category': 'Category', 'issue': 'Issue', 'details': 'Details',
+    'canonical_url': 'Canonical URL', 'linked_from': 'Linked From', 'word_count': 'Word Count',
+}
+_XLSX_WIDE = {'url', 'source_url', 'target_url', 'canonical_url', 'linked_from', 'redirect_url', 'final_url'}
+_XLSX_MEDIUM = {'title', 'meta_description', 'h1', 'h2', 'h3', 'anchor_text', 'issue', 'details',
+                'keywords', 'target_domain', 'indexability_status'}
+_XLSX_SEVERITY_FILL = {'error': 'FDE2E3', 'warning': 'FFF4D6', 'info': 'E6F7F7', 'notice': 'E6F7F7'}
+
+
+def _xlsx_header_name(field):
+    if field in _XLSX_HEADER_NAMES:
+        return _XLSX_HEADER_NAMES[field]
+    return ' '.join(w.upper() if w in ('url', 'urls', 'id', 'og', 'h1', 'h2') else w.capitalize()
+                    for w in str(field).split('_'))
+
+
+def _xlsx_width(field):
+    if field in _XLSX_WIDE or str(field).endswith('_url'):
+        return 60
+    if field in _XLSX_MEDIUM:
+        return 40
+    return max(12, min(24, len(_xlsx_header_name(field)) + 4))
+
+
 def _build_xlsx(sheet_title, headers, rows):
     """Build an .xlsx workbook in memory: one sheet, a header row, then `rows`
     (iterables of cell values). Write-only mode streams rows to a temp file,
-    so memory stays flat for large crawls."""
+    so memory stays flat for large crawls.
+
+    Formatted like the Excel Report: brand-coloured header that stays put when
+    scrolling, a filter on every column, sized columns and readable column
+    names. In an issues export the Severity cell is coloured by level."""
     from openpyxl import Workbook
+    from openpyxl.cell import WriteOnlyCell
+    from openpyxl.styles import Font, PatternFill
+    from src.core.excel_report import HEADER_FILL, HEADER_FONT, _col
+
+    headers = list(headers)
     workbook = Workbook(write_only=True)
     sheet = workbook.create_sheet(title=sheet_title)
-    sheet.append(list(headers))
+    sheet.freeze_panes = 'A2'
+    for i, field in enumerate(headers, start=1):
+        sheet.column_dimensions[_col(i)].width = _xlsx_width(field)
+    head = []
+    for field in headers:
+        cell = WriteOnlyCell(sheet, value=_xlsx_header_name(field))
+        cell.font, cell.fill = HEADER_FONT, HEADER_FILL
+        head.append(cell)
+    sheet.append(head)
+
+    severity_col = headers.index('type') if sheet_title == 'Issues' and 'type' in headers else None
+    fills = {k: PatternFill('solid', fgColor=v) for k, v in _XLSX_SEVERITY_FILL.items()}
+    bold = Font(bold=True)
+    count = 0
     for row in rows:
-        sheet.append([_xlsx_cell(v) for v in row])
+        values = [_xlsx_cell(v) for v in row]
+        if severity_col is not None:
+            level = str(values[severity_col] or '').lower()
+            if level in fills:
+                cell = WriteOnlyCell(sheet, value=values[severity_col])
+                cell.fill, cell.font = fills[level], bold
+                values[severity_col] = cell
+        sheet.append(values)
+        count += 1
+    if headers:
+        sheet.auto_filter.ref = f'A1:{_col(len(headers))}{count + 1}'
     buffer = BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
