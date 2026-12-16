@@ -1,0 +1,32 @@
+CODA SEO Crawler - installing on your Mac (Apple Silicon: M1, M2, M3, M4...)
+==========================================================================
+
+1. Drag "CODA SEO Crawler" onto the "Applications" folder in this window.
+
+2. Open your Applications folder and double-click "CODA SEO Crawler".
+
+   The first time, macOS will say it "cannot verify" the app, because it
+   was built in-house rather than downloaded from the App Store. To allow it:
+     - Click "Done" (not "Move to Bin").
+     - Open System Settings > Privacy & Security, scroll down, and click
+       "Open Anyway" next to CODA SEO Crawler. Enter your Mac password.
+     - Double-click the app again and click "Open Anyway".
+   You only need to do this once.
+
+3. The crawler opens in your web browser. While it's running you'll see
+   "SEO" in the menu bar at the top right of your screen:
+     - Open Crawler - reopens the browser tab
+     - Install JavaScript Rendering... - only needed if you tick
+       "Enable JavaScript" in the crawl settings (one-off ~150 MB download)
+     - Show Saved Data / Show Logs
+     - Quit CODA SEO Crawler - pauses any running crawl so you can resume it
+
+Nothing else to install - no Docker, no Python, no login.
+
+Your crawls are saved on your own Mac (in
+~/Library/Application Support/CODA SEO Crawler) and are not shared with
+anyone. The crawler can only be reached from your own Mac.
+
+Problems? Use "Show Logs" in the SEO menu and send server.log to Warren.
+
+Built on LibreCrawl (MIT licence).

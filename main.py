@@ -39,6 +39,7 @@ from src.auth_db import init_db, create_user, authenticate_user, get_user_by_id,
 from src.email_service import send_verification_email, send_welcome_email, is_email_configured
 from src.zoho_oauth import ZohoOAuthConfig, ZohoOAuthError
 from src.core.warc_archiver import warc_path_for_crawl
+from src.paths import DB_FILE as PATHS_DB_FILE, DATA_DIR as PATHS_DATA_DIR
 
 # Parse command line arguments
 parser = argparse.ArgumentParser(description='LibreCrawl - SEO Spider Tool')
@@ -54,7 +55,7 @@ parser.add_argument('--dangerously-skip-auth', '-dsa', action='store_true',
                     help='DANGEROUS: Allow anyone to log in as any username with no password. '
                          'The username is only used to separate per-user sessions. '
                          'Do NOT use on a public network or in production.')
-args = parser.parse_args()
+args, _unknown_args = parser.parse_known_args()  # macOS may pass -psn_... to apps
 
 LOCAL_MODE = args.local or os.getenv('LOCAL_MODE', '').lower() in ('true', '1', 'yes')
 DISABLE_REGISTER = args.disable_register or os.getenv('REGISTRATION_DISABLED', '').lower() in ('true', '1', 'yes')
@@ -86,7 +87,7 @@ if not os.environ.get('SECRET_KEY'):
 Compress(app)
 
 # Ensure data directory exists before initializing the database
-os.makedirs("data", exist_ok=True)
+os.makedirs(PATHS_DATA_DIR, exist_ok=True)
 
 # Initialize database on startup
 init_db()
@@ -100,7 +101,7 @@ def auto_login_local_mode():
     """Auto-login for local mode - creates or logs into 'local' admin account"""
     import sqlite3
     try:
-        conn = sqlite3.connect(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'users.db'))
+        conn = sqlite3.connect(PATHS_DB_FILE)
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
 
@@ -155,7 +156,7 @@ def skip_auth_login(username):
     """
     import sqlite3
     try:
-        conn = sqlite3.connect(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'users.db'))
+        conn = sqlite3.connect(PATHS_DB_FILE)
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
 
@@ -712,7 +713,7 @@ def register():
             from src.auth_db import verify_user, set_user_tier
             # Get the user that was just created
             import sqlite3
-            conn = sqlite3.connect(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'users.db'))
+            conn = sqlite3.connect(PATHS_DB_FILE)
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
             cursor.execute('SELECT id FROM users WHERE username = ?', (username,))
@@ -1590,7 +1591,7 @@ def crawl_stats():
         import sqlite3
 
         # Get counts by status
-        conn = sqlite3.connect(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'users.db'))
+        conn = sqlite3.connect(PATHS_DB_FILE)
         cursor = conn.cursor()
 
         cursor.execute('''
@@ -2483,14 +2484,14 @@ def main():
         time.sleep(1.5)  # Wait for Flask to start
         webbrowser.open(f'http://localhost:{PORT}')
 
-    browser_thread = threading.Thread(target=open_browser, daemon=True)
-    browser_thread.start()
+    if os.getenv('NO_BROWSER', '').lower() not in ('true', '1', 'yes'):
+        threading.Thread(target=open_browser, daemon=True).start()
 
     # Run Flask server with Waitress (production-grade WSGI server)
     from waitress import serve
     print(f"Starting LibreCrawl on http://localhost:{PORT}")
     print("Using Waitress WSGI server with multi-threading support")
-    serve(app, host='0.0.0.0', port=PORT, threads=8)
+    serve(app, host=os.getenv('HOST') or '0.0.0.0', port=PORT, threads=8)
 
 if __name__ == '__main__':
     main()

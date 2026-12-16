@@ -7,8 +7,8 @@ from http.client import responses as HTTP_REASONS
 from warcio.statusandheaders import StatusAndHeaders
 from warcio.warcwriter import WARCWriter
 
-ARCHIVES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                            'data', 'archives')
+from src.paths import DATA_DIR as _DATA_DIR
+ARCHIVES_DIR = os.path.join(_DATA_DIR, 'archives')
 
 def warc_path_for_crawl(crawl_id, archives_dir=None):
     """Where a saved crawl's archive lives."""

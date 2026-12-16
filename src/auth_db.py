@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from contextlib import contextmanager
 
 # Database file location - stored in data/ for Docker volume persistence
-DB_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'users.db')
+from src.paths import DB_FILE  # noqa: E402
 
 @contextmanager
 def get_db():

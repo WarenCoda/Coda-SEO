@@ -8,3 +8,8 @@ data/*.db-shm
 
 .env
 .venv/
+
+# Mac app/DMG build output
+build/
+dist/
+.DS_Store
